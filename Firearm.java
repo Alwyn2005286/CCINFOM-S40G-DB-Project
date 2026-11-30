@@ -56,7 +56,7 @@ public class Firearm {
     }
 
     // Setters: change the value of a field when an update is permitted.
-    // GUN_NO isn't given a setter because it identifies
+    // GUN_NO isn't given a setter because it's the identifier
     // the record and should remain unchanged during ordinary edits.
 
     public void setSerialNo(String serialNo) {

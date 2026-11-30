@@ -19,6 +19,8 @@ public class FirearmDAO{
             stmt.setDate(7, java.sql.Date.valueOf(firearm.getRecDate()));
 
             stmt.executeUpdate();
+
+            System.out.println("Firearm created.");
         }
         catch(Exception e) {
             System.out.println("Failed to add firearm. Please try again.");
