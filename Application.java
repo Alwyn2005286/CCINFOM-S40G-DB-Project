@@ -13,7 +13,6 @@ public class Application {
     private String appStat;
     private LocalDate decDate;
     private String locCode;
-    private String locName;
     private String proofRef;
     private LocalDate proofDt;
     private String prevPerm;
@@ -24,7 +23,7 @@ public class Application {
     // Constructor
     public Application(String appNo, String applNo, String gunNo, LocalDate appDate,
                        String appKind, String appStat, LocalDate decDate,
-                       String locCode, String locName, String proofRef, LocalDate proofDt,
+                       String locCode, String proofRef, LocalDate proofDt,
                        String prevPerm, String renWhy, LocalDate lostDate, String lossRef) {
         this.appNo = appNo;
         this.applNo = applNo;
@@ -34,7 +33,6 @@ public class Application {
         this.appStat = appStat;
         this.decDate = decDate;
         this.locCode = locCode;
-        this.locName = locName;
         this.proofRef = proofRef;
         this.proofDt = proofDt;
         this.prevPerm = prevPerm;
@@ -74,10 +72,6 @@ public class Application {
 
     public String getLocCode() {
         return locCode;
-    }
-
-    public String getLocName() {
-        return locName;
     }
 
     public String getProofRef() {
@@ -134,10 +128,6 @@ public class Application {
 
     public void setLocCode(String locCode) {
         this.locCode = locCode;
-    }
-
-    public void setLocName(String locName) {
-        this.locName = locName;
     }
 
     public void setProofRef(String proofRef) {
