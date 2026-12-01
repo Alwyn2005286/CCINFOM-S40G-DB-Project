@@ -31,7 +31,7 @@ public class ApplicantCreateForm {
             List<String[]> localities = loadLocalities();
 
             Applicant applicant = new Applicant();
-            applicant.setLastName(askRequired("Family name", 80));
+            applicant.setLastName(askRequired("Last name", 80));
             applicant.setFirstName(askRequired("Given name", 80));
             applicant.setMidName(askOptional("Middle name (leave blank if none)", 80));
             applicant.setBirthDate(askBirthDate());
