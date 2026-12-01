@@ -32,9 +32,9 @@ ALTER TABLE applicants
  
 ALTER TABLE applicants DROP COLUMN locname;
 
--- ALTER TABLE applicationslocalities
---     ADD CONSTRAINT fk_application_locality
---     FOREIGN KEY (loccode) REFERENCES localities (loccode)
---     ON DELETE RESTRICT ON UPDATE RESTRICT;
---
--- ALTER TABLE applications DROP COLUMN locname;
+ALTER TABLE applications
+    ADD CONSTRAINT fk_application_locality
+    FOREIGN KEY (loccode) REFERENCES localities (loccode)
+    ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+ALTER TABLE applications DROP COLUMN locname;
