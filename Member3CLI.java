@@ -81,18 +81,18 @@ public class Member3CLI {
 
             switch (appKind) {
                 case "New" -> {
-                    System.out.println("New Application Supporting Facts (leave blank if pending submission):");
+                    System.out.println("New Application Supporting Facts (do leave blank if pending submission):");
                     proofRef = readOptionalString("  Proof Reference (PROOFREF): ");
                     proofDt = readOptionalDate("  Proof Date (YYYY-MM-DD, optional): ");
                 }
                 case "Renewal" -> {
-                    System.out.println("Renewal Supporting Facts (leave blank if pending submission):");
+                    System.out.println("Renewal Supporting Facts (do leave blank if pending submission):");
                     displayEligiblePrecedingPermits(applNo, gunNo);
                     prevPerm = readOptionalString("  Preceding Permit Reference (PREVPERM): ");
                     renWhy = readOptionalString("  Renewal Reason (RENWHY): ");
                 }
                 case "Replacement" -> {
-                    System.out.println("Lost-Document Replacement Supporting Facts (leave blank if pending submission):");
+                    System.out.println("Lost-Document Replacement Supporting Facts (do leave blank if pending submission):");
                     lostDate = readOptionalDate("  Loss Date (YYYY-MM-DD, optional): ");
                     lossRef = readOptionalString("  Incident/Loss Reference (LOSSREF): ");
                 }
