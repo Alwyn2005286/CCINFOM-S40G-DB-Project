@@ -1,16 +1,43 @@
+package org.example;
+
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * report 3 will be made here
+ * Report 3: Application Workload by Locality, Kind, and State
  */
 public class DecisionReportDAO {
-    private final Connection conn;
+    private final Connection externalConn;
 
+    /**
+     * Default constructor that obtains connections via DBConnection.getConnection(),
+     * matching the connection pattern used across the project's other DAOs.
+     */
+    public DecisionReportDAO() {
+        this.externalConn = null;
+    }
+
+    /**
+     * Optional constructor accepting an externally managed Connection
+     * (for shared transactions or unit testing).
+     */
     public DecisionReportDAO(Connection conn) {
-        this.conn = conn;
+        this.externalConn = conn;
+    }
+
+    private Connection acquireConnection() throws SQLException {
+        return externalConn != null ? externalConn : DBConnection.getConnection();
+    }
+
+    private void releaseConnection(Connection conn) {
+        if (externalConn == null && conn != null) {
+            try {
+                conn.close();
+            } catch (SQLException ignored) {
+            }
+        }
     }
 
     public static class WorkloadRow {
@@ -120,6 +147,7 @@ public class DecisionReportDAO {
         params.add(minGroupCount);
 
         List<WorkloadRow> rows = new ArrayList<>();
+        Connection conn = acquireConnection();
         try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setObject(i + 1, params.get(i));
@@ -137,6 +165,8 @@ public class DecisionReportDAO {
                     ));
                 }
             }
+        } finally {
+            releaseConnection(conn);
         }
 
         return new Report3Output(firstDate, lastDate, locCode, appKind, appStat, minGroupCount, rows);
