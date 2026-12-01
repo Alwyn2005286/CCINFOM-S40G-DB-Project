@@ -1,8 +1,5 @@
 package org.example;
 
-/**
- * Command-line main menu for Member 1. Run this class to start the program.
- */
 public class Main {
 
     public static void main(String[] args) {
