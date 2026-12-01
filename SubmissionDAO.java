@@ -1,3 +1,5 @@
+package org.example;
+
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -12,10 +14,35 @@ public class SubmissionDAO {
         "Pending", "Accepted", "NeedsCorrection"
     );
 
-    private final Connection conn;
+    private final Connection externalConn;
 
+    /**
+     * Default constructor that obtains connections via DBConnection.getConnection(),
+     * matching the connection pattern used across the project's other DAOs.
+     */
+    public SubmissionDAO() {
+        this.externalConn = null;
+    }
+
+    /**
+     * Optional constructor accepting an externally managed Connection
+     * (for shared transactions or unit testing).
+     */
     public SubmissionDAO(Connection conn) {
-        this.conn = conn;
+        this.externalConn = conn;
+    }
+
+    private Connection acquireConnection() throws SQLException {
+        return externalConn != null ? externalConn : DBConnection.getConnection();
+    }
+
+    private void releaseConnection(Connection conn) {
+        if (externalConn == null && conn != null) {
+            try {
+                conn.close();
+            } catch (SQLException ignored) {
+            }
+        }
     }
 
     // Creates a submission and safely allocates the next positive DOCSEQ within the application
@@ -24,24 +51,32 @@ public class SubmissionDAO {
             throw new IllegalArgumentException("Application reference (APP_NO) is required.");
         }
 
+        String trimmedAppNo = sub.getAppNo().trim();
+        Connection conn = acquireConnection();
         boolean prevAutoCommit = conn.getAutoCommit();
         conn.setAutoCommit(false);
         try {
             // Lock parent application row so concurrent inserts cannot collide on MAX(docseq)
-            LocalDate appDate = lockApplicationAndGetDate(sub.getAppNo().trim());
-            if (appDate == null) {
-                throw new IllegalArgumentException("Parent application not found: " + sub.getAppNo());
+            ApplicationLockInfo appInfo = lockApplication(conn, trimmedAppNo);
+            if (appInfo == null) {
+                throw new IllegalArgumentException("Parent application not found: " + trimmedAppNo);
             }
 
             if (isBlank(sub.getReview())) {
                 sub.setReview("Pending");
+            } else {
+                sub.setReview(sub.getReview().trim());
             }
-            validateSubmission(sub, appDate);
+            if (sub.getDocCat() != null) {
+                sub.setDocCat(sub.getDocCat().trim());
+            }
+
+            validateSubmission(sub, appInfo.appDate);
 
             int nextSeq;
             String seqSql = "SELECT COALESCE(MAX(docseq), 0) + 1 FROM submissions WHERE app_no = ?";
             try (PreparedStatement ps = conn.prepareStatement(seqSql)) {
-                ps.setString(1, sub.getAppNo().trim());
+                ps.setString(1, trimmedAppNo);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
                     nextSeq = rs.getInt(1);
@@ -53,7 +88,7 @@ public class SubmissionDAO {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """;
             try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
-                ps.setString(1, sub.getAppNo().trim());
+                ps.setString(1, trimmedAppNo);
                 ps.setInt(2, nextSeq);
                 ps.setString(3, sub.getDocCat());
                 setNullableString(ps, 4, sub.getDocRef());
@@ -69,36 +104,54 @@ public class SubmissionDAO {
         } catch (Exception e) {
             conn.rollback();
             if (e instanceof SQLException) throw (SQLException) e;
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
             throw new SQLException(e.getMessage(), e);
         } finally {
-            conn.setAutoCommit(prevAutoCommit);
+            try {
+                conn.setAutoCommit(prevAutoCommit);
+            } finally {
+                releaseConnection(conn);
+            }
         }
     }
 
     // Updates an existing submission with review/remarks validation and stale-update protection
     public void updateSubmission(Submission original, Submission updated) throws SQLException {
         if (original == null || updated == null
-                || !original.getAppNo().equals(updated.getAppNo())
+                || isBlank(original.getAppNo()) || isBlank(updated.getAppNo())
+                || !original.getAppNo().trim().equals(updated.getAppNo().trim())
                 || original.getDocSeq() != updated.getDocSeq()) {
             throw new IllegalArgumentException("APP_NO and DOC_SEQ cannot be changed during a submission update.");
         }
+        if (original.getRecvDate() == null) {
+            throw new IllegalArgumentException("Original submission receipt date (RECVDATE) is required.");
+        }
 
+        String trimmedAppNo = updated.getAppNo().trim();
+        Connection conn = acquireConnection();
         boolean prevAutoCommit = conn.getAutoCommit();
         conn.setAutoCommit(false);
         try {
-            LocalDate appDate = lockApplicationAndGetDate(updated.getAppNo().trim());
-            if (appDate == null) {
-                throw new IllegalArgumentException("Parent application not found: " + updated.getAppNo());
+            ApplicationLockInfo appInfo = lockApplication(conn, trimmedAppNo);
+            if (appInfo == null) {
+                throw new IllegalArgumentException("Parent application not found: " + trimmedAppNo);
+            }
+
+            if (updated.getDocCat() != null) {
+                updated.setDocCat(updated.getDocCat().trim());
+            }
+            if (updated.getReview() != null) {
+                updated.setReview(updated.getReview().trim());
             }
 
             // Protect approved applications from having accepted evidence downgraded
-            if ("Approved".equals(getApplicationState(updated.getAppNo().trim()))
+            if ("Approved".equals(appInfo.appStat)
                     && "Accepted".equals(original.getReview())
                     && !"Accepted".equals(updated.getReview())) {
                 throw new IllegalStateException("Cannot downgrade an Accepted document on an Approved application.");
             }
 
-            validateSubmission(updated, appDate);
+            validateSubmission(updated, appInfo.appDate);
 
             String sql = """
                 UPDATE submissions
@@ -144,36 +197,60 @@ public class SubmissionDAO {
         } catch (Exception e) {
             conn.rollback();
             if (e instanceof SQLException) throw (SQLException) e;
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
             throw new SQLException(e.getMessage(), e);
         } finally {
-            conn.setAutoCommit(prevAutoCommit);
+            try {
+                conn.setAutoCommit(prevAutoCommit);
+            } finally {
+                releaseConnection(conn);
+            }
         }
     }
 
     // Deletes an erroneous submission only if the parent application is not Approved
     public void deleteSubmission(String appNo, int docSeq) throws SQLException {
+        if (isBlank(appNo)) {
+            throw new IllegalArgumentException("Application reference (APP_NO) is required.");
+        }
+        if (docSeq <= 0) {
+            throw new IllegalArgumentException("Document sequence (DOCSEQ) must be positive.");
+        }
+
+        String trimmedAppNo = appNo.trim();
+        Connection conn = acquireConnection();
         boolean prevAutoCommit = conn.getAutoCommit();
         conn.setAutoCommit(false);
         try {
-            if ("Approved".equals(getApplicationState(appNo.trim()))) {
+            // Lock parent application row to prevent concurrent approval during deletion
+            ApplicationLockInfo appInfo = lockApplication(conn, trimmedAppNo);
+            if (appInfo == null) {
+                throw new IllegalArgumentException("Parent application not found: " + trimmedAppNo);
+            }
+            if ("Approved".equals(appInfo.appStat)) {
                 throw new IllegalStateException("Cannot delete supporting submissions from an Approved application.");
             }
 
             String sql = "DELETE FROM submissions WHERE app_no = ? AND docseq = ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, appNo.trim());
+                ps.setString(1, trimmedAppNo);
                 ps.setInt(2, docSeq);
                 if (ps.executeUpdate() == 0) {
-                    throw new SQLException("Submission not found for " + appNo + " sequence " + docSeq);
+                    throw new SQLException("Submission not found for " + trimmedAppNo + " sequence " + docSeq);
                 }
             }
             conn.commit();
         } catch (Exception e) {
             conn.rollback();
             if (e instanceof SQLException) throw (SQLException) e;
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
             throw new SQLException(e.getMessage(), e);
         } finally {
-            conn.setAutoCommit(prevAutoCommit);
+            try {
+                conn.setAutoCommit(prevAutoCommit);
+            } finally {
+                releaseConnection(conn);
+            }
         }
     }
 
@@ -221,25 +298,29 @@ public class SubmissionDAO {
         sql.append(" ORDER BY app_no ASC, docseq ASC");
 
         List<Submission> list = new ArrayList<>();
+        Connection conn = acquireConnection();
         try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setObject(i + 1, params.get(i));
             }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
+                    Date recv = rs.getDate("recvdate");
                     Date rev = rs.getDate("revdate");
                     list.add(new Submission(
                         rs.getString("app_no"),
                         rs.getInt("docseq"),
                         rs.getString("doccat"),
                         rs.getString("docref"),
-                        rs.getDate("recvdate").toLocalDate(),
+                        recv != null ? recv.toLocalDate() : null,
                         rs.getString("review"),
                         rev != null ? rev.toLocalDate() : null,
                         rs.getString("remarks")
                     ));
                 }
             }
+        } finally {
+            releaseConnection(conn);
         }
         return list;
     }
@@ -282,22 +363,29 @@ public class SubmissionDAO {
         }
     }
 
-    private LocalDate lockApplicationAndGetDate(String appNo) throws SQLException {
-        String sql = "SELECT appdate FROM applications WHERE app_no = ? FOR UPDATE";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, appNo);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getDate("appdate").toLocalDate() : null;
-            }
+    private static final class ApplicationLockInfo {
+        final LocalDate appDate;
+        final String appStat;
+
+        ApplicationLockInfo(LocalDate appDate, String appStat) {
+            this.appDate = appDate;
+            this.appStat = appStat;
         }
     }
 
-    private String getApplicationState(String appNo) throws SQLException {
-        String sql = "SELECT appstat FROM applications WHERE app_no = ?";
+    private ApplicationLockInfo lockApplication(Connection conn, String appNo) throws SQLException {
+        String sql = "SELECT appdate, appstat FROM applications WHERE app_no = ? FOR UPDATE";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, appNo);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getString("appstat") : null;
+                if (!rs.next()) {
+                    return null;
+                }
+                Date d = rs.getDate("appdate");
+                if (d == null) {
+                    throw new IllegalStateException("Parent application has no application date (APPDATE): " + appNo);
+                }
+                return new ApplicationLockInfo(d.toLocalDate(), rs.getString("appstat"));
             }
         }
     }
