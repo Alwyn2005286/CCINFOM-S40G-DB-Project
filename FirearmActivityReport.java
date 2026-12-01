@@ -16,15 +16,15 @@ public class FirearmActivityReport{
     public void generateReport() {
 
         // Retrieve report data from database
-        String report_query = "SELECT f.gun_no, f.serialno, f.maker, f.model, f.guntype," +
-                                "COUNT(a.app_no) AS applicationCount" +
-                                "COUNT(DISTINCT a.appl_no) AS applicantCount" +
-                                "MIN(a.appDate) AS earliestDate" +
-                                "MAX(a.appDate) AS latestDate" +
-                              "FROM firearms f LEFT JOIN applications a" + 
-                                               "ON f.gun_no = a.gun_no" +
-                              "GROUP BY f.gun_no, f.serialno, f.maker, f.model, f.guntype" +
-                              "ORDER BY applicationCount DESC, f.gun_no";
+        String report_query = "SELECT f.gun_no, f.serialno, f.maker, f.model, f.guntype, " +
+                                "COUNT(a.app_no) AS applicationCount, " +
+                                "COUNT(DISTINCT a.appl_no) AS applicantCount, " +
+                                "MIN(a.appDate) AS earliestDate, " +
+                                "MAX(a.appDate) AS latestDate " +
+                              "FROM firearms f LEFT JOIN applications a " +
+                                               "ON f.gun_no = a.gun_no " +
+                              "GROUP BY f.gun_no, f.serialno, f.maker, f.model, f.guntype " +
+                              "ORDER BY applicationCount DESC, f.gun_no ";
                               
         // Display report heading
         try (Connection conn = DBConnection.getConnection()) {
