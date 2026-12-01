@@ -169,13 +169,8 @@ public class Main {
                     break;
                     
                 case "4":
-                    //Member 4 codes
-case "4":
-    break;
-
-case "0":
-    running = false;
-    break;
+                    break;
+                    
                 case "0":
                     running = false;
                     break;
