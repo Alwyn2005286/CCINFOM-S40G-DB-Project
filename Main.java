@@ -4,13 +4,14 @@ import java.sql.SQLException;
 
 public class Main {
 
+    static final Scanner in = new Scanner(System.in);
+
     public static void main(String[] args) {
         System.out.println("=====================================");
         System.out.println(" Gun Permits and Issuance Management");
         System.out.println("=====================================");
 
         boolean running = true;
-        Scanner scanner = new Scanner(System.in);
         FirearmDAO firearmDAO = new FirearmDAO();
         FirearmActivityReport firearmActivityReport = new FirearmActivityReport();
 
@@ -23,7 +24,7 @@ public class Main {
             System.out.println("  4) Permit issuance, supporting receipts, and collection reporting");
             System.out.println("  0) Exit");
             System.out.print("Choice: ");
-            String choice = ApplicantCreateForm.in.nextLine().trim();
+            String choice = in.nextLine().trim();
 
             switch (choice) {
                 //Member 1 codes
@@ -36,13 +37,13 @@ public class Main {
                     System.out.println("  5) Report 1: Applicant Application Participation");
                     System.out.println("  0) Exit");
                     System.out.print("Choice: ");
-                    String choice1 = ApplicantCreateForm.in.nextLine().trim();
+                    String choice1 = in.nextLine().trim();
 
                     switch (choice1) {
-                        case "1": 
+                        case "1":
                             ApplicantCreateForm.create();
                             break;
-                        case "2": 
+                        case "2":
                             ApplicantSearch.search();
                             break;
                         case "3":
@@ -55,13 +56,13 @@ public class Main {
                             ApplicantParticipationReport.run();
                             break;
                         case "0":
-                            running = false;
                             break;
                         default:
                             System.out.println("Invalid choice. Enter 1, 2, 3 or 0.");
-                        }
-                
-                //Member 2 codes
+                    }
+
+                    break;
+                    //Member 2 codes
                 case "2":
                     System.out.println("Member 2: Firearm Registry and Activity");
                     System.out.println("  1) Create a Firearm");
@@ -73,10 +74,10 @@ public class Main {
                     System.out.println("  7) Report 2: Firearm Activity");
                     System.out.println("  0) Exit");
                     System.out.print("Choice: ");
-                    String choice2 = scanner.nextLine();
+                    String choice2 = in.nextLine();
 
                     switch (choice2) {
-                        case "1": 
+                        case "1":
                             try {
                                 firearmDAO.addFirearm();
                             } catch (Exception e) {
@@ -86,7 +87,7 @@ public class Main {
                         case "2":
                             try {
                                 System.out.print("Enter Gun No: ");
-                                String gunNo = scanner.nextLine();
+                                String gunNo = in.nextLine();
                                 Firearm f = firearmDAO.getFirearm(gunNo);
                                 if (f != null) {
                                     System.out.println("Gun No: " + f.getGunNo());
@@ -135,7 +136,7 @@ public class Main {
                             }
                             break;
                         case "6":
-                           try {
+                            try {
                                 List<Firearm> firearms = firearmDAO.searchFirearms();
 
                                 for (Firearm f : firearms) {
@@ -156,17 +157,21 @@ public class Main {
                             firearmActivityReport.generateReport();
                             break;
                         case "0":
-                            running = false;
                             break;
-                        default: 
+                        default:
                             System.out.println("Invalid Choice. Try again.");
                     }
-                
-                //Member 3 codes
+
+                    break;
+                    //Member 3 codes
                 case "3":
-                
-                //Member 4 codes
+
+                    //Member 4 codes
                 case "4":
+
+                case "0":
+                    running = false;
+                    break;
             }
         }
         System.out.println("Goodbye.");
