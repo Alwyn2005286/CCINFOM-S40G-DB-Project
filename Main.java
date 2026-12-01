@@ -168,7 +168,266 @@ public class Main {
 
                     //Member 4 codes
                 case "4":
+                    //Member 4 codes
+case "4":
+    boolean member4Running = true;
 
+    while (member4Running) {
+        System.out.println();
+        System.out.println("Member 4: Permit Issuance, Supporting Receipts, and Collection Reporting");
+        System.out.println("  1) Create Permit");
+        System.out.println("  2) Read Permit");
+        System.out.println("  3) Read All Permits");
+        System.out.println("  4) Update Permit");
+        System.out.println("  5) Delete Permit");
+        System.out.println("  6) Search Permits");
+        System.out.println("  7) Create Receipt");
+        System.out.println("  8) Read Receipt");
+        System.out.println("  9) Read All Receipts");
+        System.out.println(" 10) Update Receipt");
+        System.out.println(" 11) Delete Receipt");
+        System.out.println(" 12) Search Receipts");
+        System.out.println(" 13) Report 4: Receipted Amounts by Application Kind and Payment Method");
+        System.out.println("  0) Back to Main Menu");
+        System.out.print("Choice: ");
+
+        String choice4 = in.nextLine().trim();
+
+        switch (choice4) {
+
+            case "1":
+                // Create Permit
+                try {
+                    permitDAO.addPermit();
+                } catch (Exception e) {
+                    System.out.println("Error creating permit.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "2":
+                // Read One Permit
+                try {
+                    System.out.print("Enter Permit No: ");
+                    String permNo = in.nextLine().trim();
+
+                    Permit p = permitDAO.getPermit(permNo);
+
+                    if (p != null) {
+                        System.out.println();
+                        System.out.println("Permit No: " + p.getPermNo());
+                        System.out.println("Application No: " + p.getAppNo());
+                        System.out.println("Issue Date: " + p.getIssuedt());
+                        System.out.println("Valid From: " + p.getValidfr());
+                        System.out.println("Valid To: " + p.getValidto());
+                        System.out.println("Permit Status: " + p.getPermstat());
+                    } else {
+                        System.out.println("Permit not found.");
+                    }
+
+                } catch (Exception e) {
+                    System.out.println("Error reading permit.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "3":
+                // Read All Permits
+                try {
+                    List<Permit> permits = permitDAO.getAllPermits();
+
+                    if (permits.isEmpty()) {
+                        System.out.println("No permits found.");
+                    } else {
+                        for (Permit p : permits) {
+                            System.out.println("-----------------------------");
+                            System.out.println("Permit No: " + p.getPermNo());
+                            System.out.println("Application No: " + p.getAppNo());
+                            System.out.println("Issue Date: " + p.getIssuedt());
+                            System.out.println("Valid From: " + p.getValidfr());
+                            System.out.println("Valid To: " + p.getValidto());
+                            System.out.println("Permit Status: " + p.getPermstat());
+                        }
+                        System.out.println("-----------------------------");
+                    }
+
+                } catch (SQLException e) {
+                    System.out.println("Error retrieving permits.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "4":
+                // Update Permit
+                try {
+                    permitDAO.updatePermit();
+                } catch (Exception e) {
+                    System.out.println("Error updating permit.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "5":
+                // Delete Permit
+                try {
+                    permitDAO.deletePermit();
+                } catch (Exception e) {
+                    System.out.println("Error deleting permit.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "6":
+                // Search Permits
+                try {
+                    List<Permit> permits = permitDAO.searchPermits();
+
+                    if (permits.isEmpty()) {
+                        System.out.println("No permits found.");
+                    } else {
+                        for (Permit p : permits) {
+                            System.out.println("-----------------------------");
+                            System.out.println("Permit No: " + p.getPermNo());
+                            System.out.println("Application No: " + p.getAppNo());
+                            System.out.println("Issue Date: " + p.getIssuedt());
+                            System.out.println("Valid From: " + p.getValidfr());
+                            System.out.println("Valid To: " + p.getValidto());
+                            System.out.println("Permit Status: " + p.getPermstat());
+                        }
+                    }
+
+                } catch (SQLException e) {
+                    System.out.println("Error searching permits.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "7":
+                // Create Receipt
+                try {
+                    receiptDAO.addReceipt();
+                } catch (Exception e) {
+                    System.out.println("Error creating receipt.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "8":
+                // Read One Receipt
+                try {
+                    System.out.print("Enter Receipt No: ");
+                    String rcptNo = in.nextLine().trim();
+
+                    Receipt r = receiptDAO.getReceipt(rcptNo);
+
+                    if (r != null) {
+                        System.out.println();
+                        System.out.println("Receipt No: " + r.getRcptNo());
+                        System.out.println("Application No: " + r.getAppNo());
+                        System.out.println("Payment Date: " + r.getPayDate());
+                        System.out.println("Amount: " + r.getAmount());
+                        System.out.println("Payment Method: " + r.getPayMode());
+                    } else {
+                        System.out.println("Receipt not found.");
+                    }
+
+                } catch (Exception e) {
+                    System.out.println("Error reading receipt.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "9":
+                // Read All Receipts
+                try {
+                    List<Receipt> receipts = receiptDAO.getAllReceipts();
+
+                    if (receipts.isEmpty()) {
+                        System.out.println("No receipts found.");
+                    } else {
+                        for (Receipt r : receipts) {
+                            System.out.println("-----------------------------");
+                            System.out.println("Receipt No: " + r.getRcptNo());
+                            System.out.println("Application No: " + r.getAppNo());
+                            System.out.println("Payment Date: " + r.getPayDate());
+                            System.out.println("Amount: " + r.getAmount());
+                            System.out.println("Payment Method: " + r.getPayMode());
+                        }
+                    }
+
+                } catch (SQLException e) {
+                    System.out.println("Error retrieving receipts.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "10":
+                // Update Receipt
+                try {
+                    receiptDAO.updateReceipt();
+                } catch (Exception e) {
+                    System.out.println("Error updating receipt.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "11":
+                // Delete Receipt
+                try {
+                    receiptDAO.deleteReceipt();
+                } catch (Exception e) {
+                    System.out.println("Error deleting receipt.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "12":
+                // Search Receipts
+                try {
+                    List<Receipt> receipts = receiptDAO.searchReceipts();
+
+                    if (receipts.isEmpty()) {
+                        System.out.println("No receipts found.");
+                    } else {
+                        for (Receipt r : receipts) {
+                            System.out.println("-----------------------------");
+                            System.out.println("Receipt No: " + r.getRcptNo());
+                            System.out.println("Application No: " + r.getAppNo());
+                            System.out.println("Payment Date: " + r.getPayDate());
+                            System.out.println("Amount: " + r.getAmount());
+                            System.out.println("Payment Method: " + r.getPayMode());
+                        }
+                    }
+
+                } catch (SQLException e) {
+                    System.out.println("Error searching receipts.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "13":
+                try {
+                    ReceiptPermitReportDAO.generateReport();
+                } catch (Exception e) {
+                    System.out.println("Error generating Report 4.");
+                    e.printStackTrace();
+                }
+                break;
+
+            case "0":
+                member4Running = false;
+                break;
+
+            default:
+                System.out.println("Invalid choice. Try again.");
+        }
+    }
+
+    break;
+
+case "0":
+    running = false;
+    break;
                 case "0":
                     running = false;
                     break;
