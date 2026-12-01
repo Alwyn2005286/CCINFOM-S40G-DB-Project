@@ -33,7 +33,7 @@ public class ReceiptPermitReportDAO {
             String locCode,
             double minimumTotal) throws SQLException {
 
-        List<Report4Row> report = new ArrayList<>();
+        List<ReceiptPermitReport> report = new ArrayList<>();
 
         if (dateFrom == null || dateTo == null) {
             throw new IllegalArgumentException(
@@ -114,7 +114,7 @@ public class ReceiptPermitReportDAO {
 
                 while (rs.next()) {
 
-                    Report4Row row = new Report4Row(
+                    ReceiptPermitReport row = new ReceiptPermitReport(
                             rs.getString("appkind"),
                             rs.getString("paymode"),
                             rs.getInt("receipt_count"),
