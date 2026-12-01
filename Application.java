@@ -1,10 +1,12 @@
+package org.example;
+
 import java.time.LocalDate;
 
 /**
  * Represents one application record in the APPLICATIONS table.
  *
- * This class stores the information for one record. It does not perform
- * database operations; those will belong in a separate DAO class.
+ * This class stores the information for one record. Database operations
+ * are handled by ApplicationDAO.
  */
 public class Application {
     private String appNo;
@@ -101,7 +103,7 @@ public class Application {
     }
 
     // Setters: change the value of a field when an update is permitted.
-    // APP_NO isn't given a setter because it's the identifier
+    // APP_NO isn't given a setter because it is the primary identifier
     // of the record and should remain unchanged during ordinary edits.
     public void setApplNo(String applNo) {
         this.applNo = applNo;
