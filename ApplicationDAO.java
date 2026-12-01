@@ -1,7 +1,10 @@
+package org.example;
+
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 public class ApplicationDAO {
@@ -10,10 +13,35 @@ public class ApplicationDAO {
         "Submitted", "UnderReview", "Approved", "Rejected", "Withdrawn"
     );
 
-    private final Connection conn;
+    private final Connection externalConn;
 
+    /**
+     * Default constructor that obtains connections via DBConnection.getConnection(),
+     * matching the connection pattern used across the project's other DAOs.
+     */
+    public ApplicationDAO() {
+        this.externalConn = null;
+    }
+
+    /**
+     * Optional constructor accepting an externally managed Connection
+     * (for shared transactions or unit testing).
+     */
     public ApplicationDAO(Connection conn) {
-        this.conn = conn;
+        this.externalConn = conn;
+    }
+
+    private Connection acquireConnection() throws SQLException {
+        return externalConn != null ? externalConn : DBConnection.getConnection();
+    }
+
+    private void releaseConnection(Connection conn) {
+        if (externalConn == null && conn != null) {
+            try {
+                conn.close();
+            } catch (SQLException ignored) {
+            }
+        }
     }
 
     // Read-only DTO for search results and full detail views (joins localities, payments, permits)
@@ -71,20 +99,28 @@ public class ApplicationDAO {
 
     // Creates a new application after enforcing all business and relational rules
     public void createApplication(Application app) throws SQLException {
+        if (app == null || isBlank(app.getAppNo())) {
+            throw new IllegalArgumentException("Application reference (APP_NO) is required.");
+        }
+
+        String trimmedAppNo = app.getAppNo().trim();
+        Connection conn = acquireConnection();
         boolean prevAutoCommit = conn.getAutoCommit();
         conn.setAutoCommit(false);
         try {
-            if (isBlank(app.getAppNo())) {
-                throw new IllegalArgumentException("Application reference (APP_NO) is required.");
-            }
-            if (existsByAppNo(app.getAppNo().trim())) {
-                throw new IllegalArgumentException("Application reference already exists: " + app.getAppNo());
+            if (existsByAppNo(conn, trimmedAppNo)) {
+                throw new IllegalArgumentException("Application reference already exists: " + trimmedAppNo);
             }
             if (isBlank(app.getAppStat())) {
                 app.setAppStat("Submitted");
+            } else {
+                app.setAppStat(app.getAppStat().trim());
+            }
+            if (app.getAppKind() != null) {
+                app.setAppKind(app.getAppKind().trim());
             }
 
-            validateApplication(app, false);
+            validateApplication(conn, app, false);
 
             String sql = """
                 INSERT INTO applications (
@@ -94,7 +130,7 @@ public class ApplicationDAO {
                 """;
 
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, app.getAppNo().trim());
+                ps.setString(1, trimmedAppNo);
                 ps.setString(2, app.getApplNo().trim());
                 ps.setString(3, app.getGunNo().trim());
                 ps.setDate(4, Date.valueOf(app.getAppDate()));
@@ -115,23 +151,46 @@ public class ApplicationDAO {
         } catch (Exception e) {
             conn.rollback();
             if (e instanceof SQLException) throw (SQLException) e;
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
             throw new SQLException(e.getMessage(), e);
         } finally {
-            conn.setAutoCommit(prevAutoCommit);
+            try {
+                conn.setAutoCommit(prevAutoCommit);
+            } finally {
+                releaseConnection(conn);
+            }
         }
     }
 
     // Updates an existing application with history protection and optimistic concurrency
     public void updateApplication(Application original, Application updated) throws SQLException {
-        if (original == null || updated == null || !original.getAppNo().equals(updated.getAppNo())) {
+        if (original == null || updated == null
+                || isBlank(original.getAppNo()) || isBlank(updated.getAppNo())
+                || !original.getAppNo().trim().equals(updated.getAppNo().trim())) {
             throw new IllegalArgumentException("Application reference cannot be changed during an edit.");
         }
+        if (original.getAppDate() == null) {
+            throw new IllegalArgumentException("Original application date (APPDATE) is required.");
+        }
 
+        String trimmedAppNo = updated.getAppNo().trim();
+        Connection conn = acquireConnection();
         boolean prevAutoCommit = conn.getAutoCommit();
         conn.setAutoCommit(false);
         try {
-            protectAttributionAndHistory(original, updated);
-            validateApplication(updated, true);
+            if (!lockApplicationRow(conn, trimmedAppNo)) {
+                throw new IllegalArgumentException("Application not found: " + trimmedAppNo);
+            }
+
+            if (updated.getAppKind() != null) {
+                updated.setAppKind(updated.getAppKind().trim());
+            }
+            if (updated.getAppStat() != null) {
+                updated.setAppStat(updated.getAppStat().trim());
+            }
+
+            validateApplication(conn, updated, true);
+            protectAttributionAndHistory(conn, original, updated);
 
             String sql = """
                 UPDATE applications
@@ -200,9 +259,14 @@ public class ApplicationDAO {
         } catch (Exception e) {
             conn.rollback();
             if (e instanceof SQLException) throw (SQLException) e;
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
             throw new SQLException(e.getMessage(), e);
         } finally {
-            conn.setAutoCommit(prevAutoCommit);
+            try {
+                conn.setAutoCommit(prevAutoCommit);
+            } finally {
+                releaseConnection(conn);
+            }
         }
     }
 
@@ -212,32 +276,43 @@ public class ApplicationDAO {
             throw new IllegalArgumentException("Application reference is required.");
         }
 
+        String trimmedAppNo = appNo.trim();
+        Connection conn = acquireConnection();
         boolean prevAutoCommit = conn.getAutoCommit();
         conn.setAutoCommit(false);
         try {
-            if (hasDependentRows("submissions", appNo)) {
+            // Lock parent row to prevent concurrent child record inserts during deletion
+            if (!lockApplicationRow(conn, trimmedAppNo)) {
+                throw new SQLException("Application not found: " + trimmedAppNo);
+            }
+            if (hasDependentRows(conn, "submissions", trimmedAppNo)) {
                 throw new IllegalStateException("Cannot delete application: supporting submissions still exist.");
             }
-            if (hasDependentRows("payments", appNo)) {
+            if (hasDependentRows(conn, "payments", trimmedAppNo)) {
                 throw new IllegalStateException("Cannot delete application: payment receipts still exist.");
             }
-            if (hasDependentRows("permits", appNo)) {
+            if (hasDependentRows(conn, "permits", trimmedAppNo)) {
                 throw new IllegalStateException("Cannot delete application: an issued permit record exists.");
             }
 
             try (PreparedStatement ps = conn.prepareStatement("DELETE FROM applications WHERE app_no = ?")) {
-                ps.setString(1, appNo.trim());
+                ps.setString(1, trimmedAppNo);
                 if (ps.executeUpdate() == 0) {
-                    throw new SQLException("Application not found: " + appNo);
+                    throw new SQLException("Application not found: " + trimmedAppNo);
                 }
             }
             conn.commit();
         } catch (Exception e) {
             conn.rollback();
             if (e instanceof SQLException) throw (SQLException) e;
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
             throw new SQLException(e.getMessage(), e);
         } finally {
-            conn.setAutoCommit(prevAutoCommit);
+            try {
+                conn.setAutoCommit(prevAutoCommit);
+            } finally {
+                releaseConnection(conn);
+            }
         }
     }
 
@@ -295,6 +370,7 @@ public class ApplicationDAO {
         sql.append(" ORDER BY a.appdate DESC, a.app_no ASC");
 
         List<ApplicationDetail> results = new ArrayList<>();
+        Connection conn = acquireConnection();
         try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setObject(i + 1, params.get(i));
@@ -312,12 +388,19 @@ public class ApplicationDAO {
                     ));
                 }
             }
+        } finally {
+            releaseConnection(conn);
         }
         return results;
     }
 
     // Loads a single application with locality name and read-only payments & permit context
     public ApplicationDetail getApplicationWithReadOnlyContext(String appNo) throws SQLException {
+        if (isBlank(appNo)) {
+            throw new IllegalArgumentException("Application reference (APP_NO) is required.");
+        }
+
+        String trimmedAppNo = appNo.trim();
         String sql = """
             SELECT a.*, l.locname,
                    CONCAT(p.lastname, ', ', p.frstname) AS applicant_name,
@@ -329,15 +412,16 @@ public class ApplicationDAO {
             WHERE a.app_no = ?
             """;
 
+        Connection conn = acquireConnection();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, appNo.trim());
+            ps.setString(1, trimmedAppNo);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     return null;
                 }
                 Application app = mapApplication(rs);
-                List<PaymentInfo> payments = fetchReadOnlyPayments(app.getAppNo());
-                PermitInfo permit = fetchReadOnlyPermit(app.getAppNo());
+                List<PaymentInfo> payments = fetchReadOnlyPayments(conn, app.getAppNo());
+                PermitInfo permit = fetchReadOnlyPermit(conn, app.getAppNo());
                 return new ApplicationDetail(
                     app,
                     rs.getString("locname"),
@@ -347,10 +431,12 @@ public class ApplicationDAO {
                     permit
                 );
             }
+        } finally {
+            releaseConnection(conn);
         }
     }
 
-    private List<PaymentInfo> fetchReadOnlyPayments(String appNo) throws SQLException {
+    private List<PaymentInfo> fetchReadOnlyPayments(Connection conn, String appNo) throws SQLException {
         String sql = "SELECT rcpt_no, paydate, amount, paymode FROM payments WHERE app_no = ? ORDER BY paydate DESC, rcpt_no ASC";
         List<PaymentInfo> list = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -359,7 +445,7 @@ public class ApplicationDAO {
                 while (rs.next()) {
                     list.add(new PaymentInfo(
                         rs.getString("rcpt_no"),
-                        rs.getDate("paydate").toLocalDate(),
+                        toLocalDate(rs.getDate("paydate")),
                         rs.getDouble("amount"),
                         rs.getString("paymode")
                     ));
@@ -369,7 +455,7 @@ public class ApplicationDAO {
         return list;
     }
 
-    private PermitInfo fetchReadOnlyPermit(String appNo) throws SQLException {
+    private PermitInfo fetchReadOnlyPermit(Connection conn, String appNo) throws SQLException {
         String sql = "SELECT perm_no, issuedt, validfr, validto, permstat FROM permits WHERE app_no = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, appNo);
@@ -377,9 +463,9 @@ public class ApplicationDAO {
                 if (rs.next()) {
                     return new PermitInfo(
                         rs.getString("perm_no"),
-                        rs.getDate("issuedt").toLocalDate(),
-                        rs.getDate("validfr").toLocalDate(),
-                        rs.getDate("validto").toLocalDate(),
+                        toLocalDate(rs.getDate("issuedt")),
+                        toLocalDate(rs.getDate("validfr")),
+                        toLocalDate(rs.getDate("validto")),
                         rs.getString("permstat")
                     );
                 }
@@ -388,7 +474,7 @@ public class ApplicationDAO {
         return null;
     }
 
-    private void validateApplication(Application app, boolean isUpdate) throws SQLException {
+    private void validateApplication(Connection conn, Application app, boolean isUpdate) throws SQLException {
         if (isBlank(app.getApplNo()) || isBlank(app.getGunNo()) || isBlank(app.getLocCode())) {
             throw new IllegalArgumentException("Applicant, firearm, and locality code are required.");
         }
@@ -406,25 +492,25 @@ public class ApplicationDAO {
         }
 
         // Verify locality exists in normalized localities table
-        if (!recordExists("SELECT 1 FROM localities WHERE loccode = ?", app.getLocCode().trim())) {
+        if (!recordExists(conn, "SELECT 1 FROM localities WHERE loccode = ?", app.getLocCode().trim())) {
             throw new IllegalArgumentException("Locality code does not exist in localities table: " + app.getLocCode());
         }
 
-        // Verify applicant registration date <= application date
-        LocalDate regDate = fetchDate("SELECT regdate FROM applicants WHERE appl_no = ?", app.getApplNo().trim());
-        if (regDate == null) {
+        // Verify applicant exists and registration date <= application date
+        if (!recordExists(conn, "SELECT 1 FROM applicants WHERE appl_no = ?", app.getApplNo().trim())) {
             throw new IllegalArgumentException("Applicant reference not found: " + app.getApplNo());
         }
-        if (app.getAppDate().isBefore(regDate)) {
+        LocalDate regDate = fetchDate(conn, "SELECT regdate FROM applicants WHERE appl_no = ?", app.getApplNo().trim());
+        if (regDate != null && app.getAppDate().isBefore(regDate)) {
             throw new IllegalArgumentException("Application date cannot precede applicant registration date (" + regDate + ").");
         }
 
-        // Verify firearm record date <= application date
-        LocalDate recDate = fetchDate("SELECT recdate FROM firearms WHERE gun_no = ?", app.getGunNo().trim());
-        if (recDate == null) {
+        // Verify firearm exists and record date <= application date
+        if (!recordExists(conn, "SELECT 1 FROM firearms WHERE gun_no = ?", app.getGunNo().trim())) {
             throw new IllegalArgumentException("Firearm reference not found: " + app.getGunNo());
         }
-        if (app.getAppDate().isBefore(recDate)) {
+        LocalDate recDate = fetchDate(conn, "SELECT recdate FROM firearms WHERE gun_no = ?", app.getGunNo().trim());
+        if (recDate != null && app.getAppDate().isBefore(recDate)) {
             throw new IllegalArgumentException("Application date cannot precede firearm record date (" + recDate + ").");
         }
 
@@ -450,7 +536,7 @@ public class ApplicationDAO {
                     throw new IllegalArgumentException("Renewal applications must leave new-proof and replacement fields blank.");
                 }
                 if (!isBlank(app.getPrevPerm())) {
-                    validatePrecedingPermit(app);
+                    validatePrecedingPermit(conn, app);
                 }
                 if (isApproving && (isBlank(app.getPrevPerm()) || isBlank(app.getRenWhy()))) {
                     throw new IllegalArgumentException("Renewal applications require preceding permit and renewal reason before approval.");
@@ -491,11 +577,11 @@ public class ApplicationDAO {
             if (!isUpdate) {
                 throw new IllegalArgumentException("A new application cannot be saved directly as Approved without accepted submissions.");
             }
-            validateSubmissionsReadyForApproval(app.getAppNo());
+            validateSubmissionsReadyForApproval(conn, app.getAppNo().trim());
         }
     }
 
-    private void validatePrecedingPermit(Application app) throws SQLException {
+    private void validatePrecedingPermit(Connection conn, Application app) throws SQLException {
         String sql = """
             SELECT p.app_no, p.issuedt, a.appl_no, a.gun_no
             FROM permits p
@@ -512,22 +598,23 @@ public class ApplicationDAO {
                 String prevAppNo = rs.getString("app_no");
                 String prevApplNo = rs.getString("appl_no");
                 String prevGunNo = rs.getString("gun_no");
-                LocalDate prevIssueDt = rs.getDate("issuedt").toLocalDate();
+                LocalDate prevIssueDt = toLocalDate(rs.getDate("issuedt"));
 
-                if (prevAppNo.equals(app.getAppNo())) {
+                if (Objects.equals(prevAppNo, app.getAppNo().trim())) {
                     throw new IllegalArgumentException("Renewal cannot reference a permit issued from the same application.");
                 }
-                if (!prevApplNo.equals(app.getApplNo().trim()) || !prevGunNo.equals(app.getGunNo().trim())) {
+                if (!Objects.equals(prevApplNo, app.getApplNo().trim())
+                        || !Objects.equals(prevGunNo, app.getGunNo().trim())) {
                     throw new IllegalArgumentException("Preceding permit must belong to the exact same applicant and firearm.");
                 }
-                if (prevIssueDt.isAfter(app.getAppDate())) {
+                if (prevIssueDt != null && prevIssueDt.isAfter(app.getAppDate())) {
                     throw new IllegalArgumentException("Preceding permit issue date (" + prevIssueDt + ") cannot be after renewal application date.");
                 }
             }
         }
     }
 
-    private void validateSubmissionsReadyForApproval(String appNo) throws SQLException {
+    private void validateSubmissionsReadyForApproval(Connection conn, String appNo) throws SQLException {
         String sql = """
             SELECT COUNT(*) AS total_docs,
                    SUM(CASE WHEN review <> 'Accepted' THEN 1 ELSE 0 END) AS unaccepted_docs
@@ -551,14 +638,19 @@ public class ApplicationDAO {
         }
     }
 
-    private void protectAttributionAndHistory(Application original, Application updated) throws SQLException {
+    private void protectAttributionAndHistory(Connection conn, Application original, Application updated) throws SQLException {
+        String origAppNo = original.getAppNo().trim();
+        String origApplNo = original.getApplNo() != null ? original.getApplNo().trim() : null;
+        String origGunNo = original.getGunNo() != null ? original.getGunNo().trim() : null;
+        String updApplNo = updated.getApplNo() != null ? updated.getApplNo().trim() : null;
+        String updGunNo = updated.getGunNo() != null ? updated.getGunNo().trim() : null;
+
         // 1. Preserve confirmed applicant/firearm attribution once review has started or child records exist
         boolean hasHistory = !"Submitted".equals(original.getAppStat())
-                || hasDependentRows("submissions", original.getAppNo())
-                || hasDependentRows("payments", original.getAppNo());
+                || hasDependentRows(conn, "submissions", origAppNo)
+                || hasDependentRows(conn, "payments", origAppNo);
 
-        if (hasHistory && (!original.getApplNo().equals(updated.getApplNo())
-                || !original.getGunNo().equals(updated.getGunNo()))) {
+        if (hasHistory && (!Objects.equals(origApplNo, updApplNo) || !Objects.equals(origGunNo, updGunNo))) {
             throw new IllegalStateException(
                 "Ordinary updates cannot reassign applicant or firearm once review has started or supporting records exist."
             );
@@ -566,7 +658,7 @@ public class ApplicationDAO {
 
         // 2. Ensure updated APPDATE does not move after an existing submission's receipt date
         LocalDate earliestRecvDate = fetchDate(
-            "SELECT MIN(recvdate) FROM submissions WHERE app_no = ?", original.getAppNo()
+            conn, "SELECT MIN(recvdate) FROM submissions WHERE app_no = ?", origAppNo
         );
         if (earliestRecvDate != null && updated.getAppDate() != null
                 && updated.getAppDate().isAfter(earliestRecvDate)) {
@@ -576,24 +668,25 @@ public class ApplicationDAO {
         }
 
         // 3. Protect already-issued permit and any later renewal referencing that permit
-        PermitInfo existingPermit = fetchReadOnlyPermit(original.getAppNo());
+        PermitInfo existingPermit = fetchReadOnlyPermit(conn, origAppNo);
         if (existingPermit != null) {
-            if (!original.getApplNo().equals(updated.getApplNo())
-                    || !original.getGunNo().equals(updated.getGunNo())
-                    || !original.getAppKind().equals(updated.getAppKind())
+            if (!Objects.equals(origApplNo, updApplNo)
+                    || !Objects.equals(origGunNo, updGunNo)
+                    || !Objects.equals(original.getAppKind(), updated.getAppKind())
                     || !"Approved".equals(updated.getAppStat())) {
                 throw new IllegalStateException(
                     "Cannot alter applicant, firearm, kind, or Approved status because permit "
                     + existingPermit.permNo + " has already been issued."
                 );
             }
-            if (updated.getDecDate() != null && updated.getDecDate().isAfter(existingPermit.issueDt)) {
+            if (existingPermit.issueDt != null && updated.getDecDate() != null
+                    && updated.getDecDate().isAfter(existingPermit.issueDt)) {
                 throw new IllegalStateException(
                     "Decision date cannot be moved after existing permit issue date (" + existingPermit.issueDt + ")."
                 );
             }
-            if (recordExists("SELECT 1 FROM applications WHERE prevperm = ? LIMIT 1", existingPermit.permNo)) {
-                if (!original.getAppDate().equals(updated.getAppDate())) {
+            if (recordExists(conn, "SELECT 1 FROM applications WHERE prevperm = ? LIMIT 1", existingPermit.permNo)) {
+                if (!Objects.equals(original.getAppDate(), updated.getAppDate())) {
                     throw new IllegalStateException(
                         "Cannot alter application date because permit " + existingPermit.permNo
                         + " is referenced by a later renewal application."
@@ -608,7 +701,7 @@ public class ApplicationDAO {
             rs.getString("app_no"),
             rs.getString("appl_no"),
             rs.getString("gun_no"),
-            rs.getDate("appdate").toLocalDate(),
+            toLocalDate(rs.getDate("appdate")),
             rs.getString("appkind"),
             rs.getString("appstat"),
             toLocalDate(rs.getDate("decdate")),
@@ -622,15 +715,19 @@ public class ApplicationDAO {
         );
     }
 
-    private boolean existsByAppNo(String appNo) throws SQLException {
-        return recordExists("SELECT 1 FROM applications WHERE app_no = ?", appNo);
+    private boolean lockApplicationRow(Connection conn, String appNo) throws SQLException {
+        return recordExists(conn, "SELECT 1 FROM applications WHERE app_no = ? FOR UPDATE", appNo);
     }
 
-    private boolean hasDependentRows(String tableName, String appNo) throws SQLException {
-        return recordExists("SELECT 1 FROM " + tableName + " WHERE app_no = ? LIMIT 1", appNo);
+    private boolean existsByAppNo(Connection conn, String appNo) throws SQLException {
+        return recordExists(conn, "SELECT 1 FROM applications WHERE app_no = ?", appNo);
     }
 
-    private boolean recordExists(String sql, String param) throws SQLException {
+    private boolean hasDependentRows(Connection conn, String tableName, String appNo) throws SQLException {
+        return recordExists(conn, "SELECT 1 FROM " + tableName + " WHERE app_no = ? LIMIT 1", appNo);
+    }
+
+    private boolean recordExists(Connection conn, String sql, String param) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, param);
             try (ResultSet rs = ps.executeQuery()) {
@@ -639,7 +736,7 @@ public class ApplicationDAO {
         }
     }
 
-    private LocalDate fetchDate(String sql, String param) throws SQLException {
+    private LocalDate fetchDate(Connection conn, String sql, String param) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, param);
             try (ResultSet rs = ps.executeQuery()) {
