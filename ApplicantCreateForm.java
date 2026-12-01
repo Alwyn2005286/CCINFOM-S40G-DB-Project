@@ -147,19 +147,6 @@ public class ApplicantCreateForm {
         }
     }
 
-    private static int askChoice(String label, int max) {
-        while (true) {
-            String s = ask(label + " (1-" + max + "): ");
-            try {
-                int n = Integer.parseInt(s);
-                if (n >= 1 && n <= max) {
-                    return n;
-                }
-            } catch (NumberFormatException ignored) { }
-            System.out.println(" Enter a number from 1 to " + max + ".");
-        }
-    }
-
     //List of valid locality codes
     private static String[] askLocality(List<String[]> localities) {
         System.out.println("Available locality codes:"); //Show list of localities
