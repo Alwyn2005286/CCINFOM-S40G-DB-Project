@@ -1,49 +1,148 @@
 import java.sql.*;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Handles decision-reporting queries across APPLICATIONS, LOCALITIES, and SUBMISSIONS.
+ * report 3 will be made here
  */
 public class DecisionReportDAO {
-    private Connection conn;
+    private final Connection conn;
 
-    // Constructor
     public DecisionReportDAO(Connection conn) {
         this.conn = conn;
     }
 
-    // Returns summary rows grouped by locality, application kind, and decision status
-    public List<String> getDecisionSummary() throws SQLException {
-        String sql = """
-            SELECT ap.loccode, l.locname, ap.appkind, ap.appstat,
-                   COUNT(*) AS total_apps,
-                   ROUND(AVG(DATEDIFF(ap.decdate, ap.appdate)), 1) AS avg_days,
-                   SUM(CASE WHEN s.open_docs > 0 THEN 1 ELSE 0 END) AS with_open_docs
+    public static class WorkloadRow {
+        public final String locCode;
+        public final String locName;
+        public final String appKind;
+        public final String appStat;
+        public final int applicationCount;
+        public final int distinctApplicants;
+        public final int distinctFirearms;
+
+        public WorkloadRow(String locCode, String locName, String appKind, String appStat,
+                           int applicationCount, int distinctApplicants, int distinctFirearms) {
+            this.locCode = locCode;
+            this.locName = locName;
+            this.appKind = appKind;
+            this.appStat = appStat;
+            this.applicationCount = applicationCount;
+            this.distinctApplicants = distinctApplicants;
+            this.distinctFirearms = distinctFirearms;
+        }
+    }
+
+    public static class Report3Output {
+        public final String title = "Report 3: Application Workload by Locality, Kind, and State";
+        public final String owner = "Member 3";
+        public final String dateBasis = "Application Date (APPDATE)";
+        public final LocalDate firstDate;
+        public final LocalDate lastDate;
+        public final String filterLocCode;
+        public final String filterAppKind;
+        public final String filterAppStat;
+        public final int minGroupCount;
+        public final List<WorkloadRow> rows;
+        public final String message;
+        public final String disclaimer =
+            "Note: A group in the Approved state is not a count of issued permit documents, "
+            + "and current application states do not reconstruct states at the end of the selected period.";
+
+        public Report3Output(LocalDate firstDate, LocalDate lastDate, String filterLocCode,
+                             String filterAppKind, String filterAppStat, int minGroupCount,
+                             List<WorkloadRow> rows) {
+            this.firstDate = firstDate;
+            this.lastDate = lastDate;
+            this.filterLocCode = isBlank(filterLocCode) ? "All" : filterLocCode.trim();
+            this.filterAppKind = isBlank(filterAppKind) ? "All" : filterAppKind.trim();
+            this.filterAppStat = isBlank(filterAppStat) ? "All" : filterAppStat.trim();
+            this.minGroupCount = minGroupCount;
+            this.rows = rows;
+            this.message = rows.isEmpty()
+                ? "No application groups matched the selected date range, filters, and minimum count."
+                : "Showing " + rows.size() + " qualifying group(s).";
+        }
+    }
+
+    // Executes Report 3 with inclusive dates, optional filters, and nonnegative minimum count
+    public Report3Output getApplicationWorkloadReport(
+            LocalDate firstDate, LocalDate lastDate,
+            String locCode, String appKind, String appStat,
+            int minGroupCount) throws SQLException {
+
+        if (firstDate == null || lastDate == null) {
+            throw new IllegalArgumentException("Both start date and end date are required.");
+        }
+        if (firstDate.isAfter(lastDate)) {
+            throw new IllegalArgumentException("Start date cannot be later than end date.");
+        }
+        if (minGroupCount < 0) {
+            throw new IllegalArgumentException("Minimum group count must be a nonnegative whole number.");
+        }
+
+        StringBuilder sql = new StringBuilder("""
+            SELECT ap.loccode,
+                   l.locname,
+                   ap.appkind,
+                   ap.appstat,
+                   COUNT(*) AS application_count,
+                   COUNT(DISTINCT ap.appl_no) AS distinct_applicants,
+                   COUNT(DISTINCT ap.gun_no) AS distinct_firearms
             FROM applications ap
             INNER JOIN localities l ON ap.loccode = l.loccode
-            LEFT JOIN (
-                SELECT app_no, SUM(CASE WHEN review <> 'Accepted' THEN 1 ELSE 0 END) AS open_docs
-                FROM submissions GROUP BY app_no
-            ) s ON ap.app_no = s.app_no
-            GROUP BY ap.loccode, l.locname, ap.appkind, ap.appstat
-            ORDER BY ap.loccode, ap.appkind, ap.appstat
-            """;
+            WHERE ap.appdate BETWEEN ? AND ?
+            """);
 
-        List<String> rows = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                rows.add(String.format("%s (%s) | %s | %s | Count: %d | Avg Days: %s | Open Docs: %d",
-                    rs.getString("loccode"),
-                    rs.getString("locname"),
-                    rs.getString("appkind"),
-                    rs.getString("appstat"),
-                    rs.getInt("total_apps"),
-                    rs.getString("avg_days"),
-                    rs.getInt("with_open_docs")));
+        List<Object> params = new ArrayList<>();
+        params.add(Date.valueOf(firstDate));
+        params.add(Date.valueOf(lastDate));
+
+        if (!isBlank(locCode)) {
+            sql.append(" AND ap.loccode = ?");
+            params.add(locCode.trim());
+        }
+        if (!isBlank(appKind)) {
+            sql.append(" AND ap.appkind = ?");
+            params.add(appKind.trim());
+        }
+        if (!isBlank(appStat)) {
+            sql.append(" AND ap.appstat = ?");
+            params.add(appStat.trim());
+        }
+
+        sql.append("""
+             GROUP BY ap.loccode, l.locname, ap.appkind, ap.appstat
+            HAVING COUNT(*) >= ?
+            ORDER BY application_count DESC, ap.loccode ASC, ap.appkind ASC, ap.appstat ASC
+            """);
+        params.add(minGroupCount);
+
+        List<WorkloadRow> rows = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    rows.add(new WorkloadRow(
+                        rs.getString("loccode"),
+                        rs.getString("locname"),
+                        rs.getString("appkind"),
+                        rs.getString("appstat"),
+                        rs.getInt("application_count"),
+                        rs.getInt("distinct_applicants"),
+                        rs.getInt("distinct_firearms")
+                    ));
+                }
             }
         }
-        return rows;
+
+        return new Report3Output(firstDate, lastDate, locCode, appKind, appStat, minGroupCount, rows);
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
     }
 }
