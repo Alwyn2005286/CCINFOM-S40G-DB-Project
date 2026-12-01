@@ -1,32 +1,46 @@
 import java.time.LocalDate;
 
 /**
- * Represents one documentary-submission record in the SUBMISSIONS table.
+ * Represents one application record in the APPLICATIONS table.
  *
  * This class stores the information for one record. It does not perform
  * database operations; those will belong in a separate DAO class.
  */
-public class Submission {
+public class Application {
     private String appNo;
-    private int docSeq;
-    private String docCat;
-    private String docRef;
-    private LocalDate recvDate;
-    private String review;
-    private LocalDate revDate;
-    private String remarks;
+    private String applNo;
+    private String gunNo;
+    private LocalDate appDate;
+    private String appKind;
+    private String appStat;
+    private LocalDate decDate;
+    private String locCode;
+    private String proofRef;
+    private LocalDate proofDt;
+    private String prevPerm;
+    private String renWhy;
+    private LocalDate lostDate;
+    private String lossRef;
 
     // Constructor
-    public Submission(String appNo, int docSeq, String docCat, String docRef,
-                      LocalDate recvDate, String review, LocalDate revDate, String remarks) {
+    public Application(String appNo, String applNo, String gunNo, LocalDate appDate,
+                       String appKind, String appStat, LocalDate decDate,
+                       String locCode, String proofRef, LocalDate proofDt,
+                       String prevPerm, String renWhy, LocalDate lostDate, String lossRef) {
         this.appNo = appNo;
-        this.docSeq = docSeq;
-        this.docCat = docCat;
-        this.docRef = docRef;
-        this.recvDate = recvDate;
-        this.review = review;
-        this.revDate = revDate;
-        this.remarks = remarks;
+        this.applNo = applNo;
+        this.gunNo = gunNo;
+        this.appDate = appDate;
+        this.appKind = appKind;
+        this.appStat = appStat;
+        this.decDate = decDate;
+        this.locCode = locCode;
+        this.proofRef = proofRef;
+        this.proofDt = proofDt;
+        this.prevPerm = prevPerm;
+        this.renWhy = renWhy;
+        this.lostDate = lostDate;
+        this.lossRef = lossRef;
     }
 
     // Getters: return the current value of each field.
@@ -34,58 +48,110 @@ public class Submission {
         return appNo;
     }
 
-    public int getDocSeq() {
-        return docSeq;
+    public String getApplNo() {
+        return applNo;
     }
 
-    public String getDocCat() {
-        return docCat;
+    public String getGunNo() {
+        return gunNo;
     }
 
-    public String getDocRef() {
-        return docRef;
+    public LocalDate getAppDate() {
+        return appDate;
     }
 
-    public LocalDate getRecvDate() {
-        return recvDate;
+    public String getAppKind() {
+        return appKind;
     }
 
-    public String getReview() {
-        return review;
+    public String getAppStat() {
+        return appStat;
     }
 
-    public LocalDate getRevDate() {
-        return revDate;
+    public LocalDate getDecDate() {
+        return decDate;
     }
 
-    public String getRemarks() {
-        return remarks;
+    public String getLocCode() {
+        return locCode;
+    }
+
+    public String getProofRef() {
+        return proofRef;
+    }
+
+    public LocalDate getProofDt() {
+        return proofDt;
+    }
+
+    public String getPrevPerm() {
+        return prevPerm;
+    }
+
+    public String getRenWhy() {
+        return renWhy;
+    }
+
+    public LocalDate getLostDate() {
+        return lostDate;
+    }
+
+    public String getLossRef() {
+        return lossRef;
     }
 
     // Setters: change the value of a field when an update is permitted.
-    // APP_NO and DOC_SEQ aren't given setters because they form the composite
-    // identifier of the record and should remain unchanged during ordinary edits.
-    public void setDocCat(String docCat) {
-        this.docCat = docCat;
+    // APP_NO isn't given a setter because it's the identifier
+    // of the record and should remain unchanged during ordinary edits.
+    public void setApplNo(String applNo) {
+        this.applNo = applNo;
     }
 
-    public void setDocRef(String docRef) {
-        this.docRef = docRef;
+    public void setGunNo(String gunNo) {
+        this.gunNo = gunNo;
     }
 
-    public void setRecvDate(LocalDate recvDate) {
-        this.recvDate = recvDate;
+    public void setAppDate(LocalDate appDate) {
+        this.appDate = appDate;
     }
 
-    public void setReview(String review) {
-        this.review = review;
+    public void setAppKind(String appKind) {
+        this.appKind = appKind;
     }
 
-    public void setRevDate(LocalDate revDate) {
-        this.revDate = revDate;
+    public void setAppStat(String appStat) {
+        this.appStat = appStat;
     }
 
-    public void setRemarks(String remarks) {
-        this.remarks = remarks;
+    public void setDecDate(LocalDate decDate) {
+        this.decDate = decDate;
+    }
+
+    public void setLocCode(String locCode) {
+        this.locCode = locCode;
+    }
+
+    public void setProofRef(String proofRef) {
+        this.proofRef = proofRef;
+    }
+
+    public void setProofDt(LocalDate proofDt) {
+        this.proofDt = proofDt;
+    }
+
+    public void setPrevPerm(String prevPerm) {
+        this.prevPerm = prevPerm;
+    }
+
+    public void setRenWhy(String renWhy) {
+        this.renWhy = renWhy;
+    }
+
+    public void setLostDate(LocalDate lostDate) {
+        this.lostDate = lostDate;
+    }
+
+    public void setLossRef(String lossRef) {
+        this.lossRef = lossRef;
     }
 }
