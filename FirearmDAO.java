@@ -25,8 +25,16 @@ public class FirearmDAO{
             System.out.print("Enter Model: ");
             String model = scanner.nextLine();
 
-            System.out.print("Enter Gun Type: ");
-            String gunType = scanner.nextLine();
+            String gunType;
+            while (true) {
+                System.out.print("Enter Gun Type (Handgun/Shotgun/Rifle/Other): ");
+                gunType = scanner.nextLine();
+
+                if (gunType.equals("Handgun") || gunType.equals("Shotgun") || gunType.equals("Rifle") || gunType.equals("Other")) {
+                    break;
+                }
+                System.out.println("Invalid gun type. Please try again.");
+            }
 
             System.out.print("Enter Registration Reference: ");
             String regRef = scanner.nextLine();
@@ -124,8 +132,16 @@ public class FirearmDAO{
         System.out.print("Enter New Model: ");
         String model = scanner.nextLine();
 
-        System.out.print("Enter New Gun Type: ");
-        String gunType = scanner.nextLine();
+        String gunType;
+            while (true) {
+                System.out.print("Enter New Gun Type (Handgun/Shotgun/Rifle/Other): ");
+                gunType = scanner.nextLine();
+
+                if (gunType.equals("Handgun") || gunType.equals("Shotgun") || gunType.equals("Rifle") || gunType.equals("Other")) {
+                    break;
+                }
+                System.out.println("Invalid gun type. Please try again.");
+            }
 
         System.out.print("Enter New Registration Reference: ");
         String regRef = scanner.nextLine();
