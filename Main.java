@@ -165,8 +165,9 @@ public class Main {
                     break;
                     //Member 3 codes
                 case "3":
-
-                    //Member 4 codes
+                    Member3CLI.run();
+                    break;
+                    
                 case "4":
                     //Member 4 codes
 case "4":
