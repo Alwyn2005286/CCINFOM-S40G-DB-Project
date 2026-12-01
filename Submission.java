@@ -1,7 +1,9 @@
+package org.example;
+
 import java.time.LocalDate;
 
 /**
- * represents one documentary-submission record in the SUBMISSIONS table.
+ * Represents one documentary-submission record in the SUBMISSIONS table.
  */
 public class Submission {
     private String appNo;
@@ -13,7 +15,7 @@ public class Submission {
     private LocalDate revDate;
     private String remarks;
 
-    //Constructor
+    // Constructor
     public Submission(String appNo, int docSeq, String docCat, String docRef,
                       LocalDate recvDate, String review, LocalDate revDate, String remarks) {
         this.appNo = appNo;
@@ -26,7 +28,7 @@ public class Submission {
         this.remarks = remarks;
     }
 
-    // getters return the current value of each field.
+    // Getters return the current value of each field.
     public String getAppNo() {
         return appNo;
     }
@@ -59,9 +61,9 @@ public class Submission {
         return remarks;
     }
 
-    // setters change the value of a field when an update is permitted
-    // APP_NO and DOC_SEQ aren't given setters because they form the composite
-    // identifier of the record and should remain unchanged during ordinary edits
+    // Setters change the value of a field when an update is permitted.
+    // APP_NO and DOC_SEQ omit setters because they form the composite
+    // identifier of the record and remain immutable during ordinary edits.
     public void setDocCat(String docCat) {
         this.docCat = docCat;
     }
