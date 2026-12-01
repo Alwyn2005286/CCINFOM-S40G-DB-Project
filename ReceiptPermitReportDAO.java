@@ -25,7 +25,7 @@ public class ReceiptPermitReportDAO {
      * minimumTotal:
      *     Minimum total receipted amount
      */
-    public List<Report4Row> generateReport(
+    public List<ReceiptPermitReport> generateReport(
             LocalDate dateFrom,
             LocalDate dateTo,
             String appKind,
