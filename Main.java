@@ -1,6 +1,8 @@
 import java.util.List;
+import java.time.LocalDate;
 import java.util.Scanner;
 import java.sql.SQLException;
+
 
 public class Main {
 
@@ -14,6 +16,10 @@ public class Main {
         boolean running = true;
         FirearmDAO firearmDAO = new FirearmDAO();
         FirearmActivityReport firearmActivityReport = new FirearmActivityReport();
+
+        PermitDAO permitDAO = new PermitDAO();
+        ReceiptDAO receiptDAO = new ReceiptDAO();
+        ReceiptPermitReportDAO report4DAO = new ReceiptPermitReportDAO();
 
         while (running) {
             System.out.println();
