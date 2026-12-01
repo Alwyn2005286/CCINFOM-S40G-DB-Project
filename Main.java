@@ -1,4 +1,6 @@
-package org.example;
+import java.util.List;
+import java.util.Scanner;
+import java.sql.SQLException;
 
 public class Main {
 
@@ -8,39 +10,163 @@ public class Main {
         System.out.println("=====================================");
 
         boolean running = true;
+        Scanner scanner = new Scanner(System.in);
+        FirearmDAO firearmDAO = new FirearmDAO();
+        FirearmActivityReport firearmActivityReport = new FirearmActivityReport();
+
         while (running) {
             System.out.println();
             System.out.println("MAIN MENU");
-            System.out.println("  1) Register new applicant");
-            System.out.println("  2) Search / view applicants");
-            System.out.println("  3) Edit Applicants");
-            System.out.println("  4) Delete Applicants");
-            System.out.println("  5) Report 1: Applicant Application Participation");
+            System.out.println("  1) Applicant Registration and Participation");
+            System.out.println("  2) Firearm Registration and Activity");
+            System.out.println("  3) Applications, Documentary Submissions and Decision Reporting");
+            System.out.println("  4) Permit issuance, supporting receipts, and collection reporting");
             System.out.println("  0) Exit");
             System.out.print("Choice: ");
             String choice = ApplicantCreateForm.in.nextLine().trim();
 
             switch (choice) {
+                //Member 1 codes
                 case "1":
-                    ApplicantCreateForm.create();
-                    break;
+                    System.out.println("Member 1: Applicant Registration and Participation");
+                    System.out.println("  1) Register new applicant");
+                    System.out.println("  2) Search / view applicants");
+                    System.out.println("  3) Edit Applicants");
+                    System.out.println("  4) Delete Applicants");
+                    System.out.println("  5) Report 1: Applicant Application Participation");
+                    System.out.println("  0) Exit");
+                    System.out.print("Choice: ");
+                    String choice1 = ApplicantCreateForm.in.nextLine().trim();
+
+                    switch (choice1) {
+                        case "1": 
+                            ApplicantCreateForm.create();
+                            break;
+                        case "2": 
+                            ApplicantSearch.search();
+                            break;
+                        case "3":
+                            ApplicantUpdate.update();
+                            break;
+                        case "4":
+                            ApplicantDelete.delete();
+                            break;
+                        case "5":
+                            ApplicantParticipationReport.run();
+                            break;
+                        case "0":
+                            running = false;
+                            break;
+                        default:
+                            System.out.println("Invalid choice. Enter 1, 2, 3 or 0.");
+                        }
+                
+                //Member 2 codes
                 case "2":
-                    ApplicantSearch.search();
-                    break;
+                    System.out.println("Member 2: Firearm Registry and Activity");
+                    System.out.println("  1) Create a Firearm");
+                    System.out.println("  2) Read One Firearm");
+                    System.out.println("  3) Read All Firearms");
+                    System.out.println("  4) Update Firearm");
+                    System.out.println("  5) Delete Firearm");
+                    System.out.println("  6) Search a Firearm");
+                    System.out.println("  7) Report 2: Firearm Activity");
+                    System.out.println("  0) Exit");
+                    System.out.print("Choice: ");
+                    String choice2 = scanner.nextLine();
+
+                    switch (choice2) {
+                        case "1": 
+                            try {
+                                firearmDAO.addFirearm();
+                            } catch (Exception e) {
+                                System.out.println("Error adding firearm.");
+                            }
+                            break;
+                        case "2":
+                            try {
+                                System.out.print("Enter Gun No: ");
+                                String gunNo = scanner.nextLine();
+                                Firearm f = firearmDAO.getFirearm(gunNo);
+                                if (f != null) {
+                                    System.out.println("Gun No: " + f.getGunNo());
+                                    System.out.println("Serial No: " + f.getSerialNo());
+                                    System.out.println("Maker: " + f.getMaker());
+                                    System.out.println("Model: " + f.getModel());
+                                    System.out.println("Gun Type: " + f.getGunType());
+                                    System.out.println("Registration Reference: " + f.getRegRef());
+                                    System.out.println("Record Date: " + f.getRecDate());
+                                } else {
+                                    System.out.println("Firearm not found.");
+                                }
+                            } catch (Exception e) {
+                                System.out.println("Error reading a firearm.");
+                            }
+                            break;
+                        case "3":
+                            try {
+                                List<Firearm> firearms = firearmDAO.getAllFirearms();
+                                for (Firearm f : firearms) {
+                                    System.out.println("Gun No: " + f.getGunNo());
+                                    System.out.println("Serial No: " + f.getSerialNo());
+                                    System.out.println("Maker: " + f.getMaker());
+                                    System.out.println("Model: " + f.getModel());
+                                    System.out.println("Gun Type:" + f.getGunType());
+                                    System.out.println("Registration Reference" + f.getRegRef());
+                                    System.out.println("Record Date: " + f.getRecDate());
+                                    System.out.println("----------------------");
+                                }
+                            } catch (SQLException e) {
+                                System.out.println("Error retrieving firearms.");
+                            }
+                            break;
+                        case "4":
+                            try {
+                                firearmDAO.updateFirearm();
+                            } catch (Exception e) {
+                                System.out.println("Error in updating firearm");
+                            }
+                            break;
+                        case "5":
+                            try {
+                                firearmDAO.deleteFirearm();
+                            } catch (Exception e) {
+                                System.out.println("Error in deleting firearm");
+                            }
+                            break;
+                        case "6":
+                           try {
+                                List<Firearm> firearms = firearmDAO.searchFirearms();
+
+                                for (Firearm f : firearms) {
+                                    System.out.println("Gun No: " + f.getGunNo());
+                                    System.out.println("Serial No: " + f.getSerialNo());
+                                    System.out.println("Maker: " + f.getMaker());
+                                    System.out.println("Model: " + f.getModel());
+                                    System.out.println("Gun Type: " + f.getGunType());
+                                    System.out.println("Registration Reference: " + f.getRegRef());
+                                    System.out.println("Record Date: " + f.getRecDate());
+                                    System.out.println("-----------------------------");
+                                }
+                            } catch (SQLException e) {
+                                System.out.println("Error searching firearms: " + e.getMessage());
+                            }
+                            break;
+                        case "7":
+                            firearmActivityReport.generateReport();
+                            break;
+                        case "0":
+                            running = false;
+                            break;
+                        default: 
+                            System.out.println("Invalid Choice. Try again.");
+                    }
+                
+                //Member 3 codes
                 case "3":
-                    ApplicantUpdate.update();
-                    break;
+                
+                //Member 4 codes
                 case "4":
-                    ApplicantDelete.delete();
-                    break;
-                case "5":
-                    ApplicantParticipationReport.run();
-                    break;
-                case "0":
-                    running = false;
-                    break;
-                default:
-                    System.out.println("Invalid choice. Enter 1, 2, 3 or 0.");
             }
         }
         System.out.println("Goodbye.");
