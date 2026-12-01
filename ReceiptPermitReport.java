@@ -6,11 +6,11 @@ public class ReceiptPermitReport {
     private int distinctApplications;
     private double totalReceiptedPesos;
 
-    public Report4Row(String appKind,
-                      String payMode,
-                      int receiptCount,
-                      int distinctApplications,
-                      double totalReceiptedPesos) {
+    public ReceiptPermitReport(String appKind,
+                               String payMode,
+                               int receiptCount,
+                               int distinctApplications,
+                               double totalReceiptedPesos) {
 
         this.appKind = appKind;
         this.payMode = payMode;
